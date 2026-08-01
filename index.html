@@ -1,0 +1,1832 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Audio Circuit Workbench</title>
+    <style>
+        :root {
+            --bg-dark: #121212;
+            --bg-panel: #1e1e1e;
+            --bg-canvas: #181818;
+            --text-main: #e0e0e0;
+            --text-muted: #888;
+            --accent: #4a90e2;
+            --accent-hover: #357abd;
+            --border: #333;
+            --wire-workbench: #50c878;
+            --wire-schematic: #e2a04a;
+            --pin-default: #888;
+            --pin-hover: #4a90e2;
+            --pin-connected: #4caf50;
+            --grid-color: rgba(255, 255, 255, 0.05);
+            --selection: rgba(74, 144, 226, 0.3);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Top Bar */
+        #toolbar {
+            height: 48px;
+            background-color: var(--bg-panel);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            padding: 0 16px;
+            gap: 16px;
+        }
+
+        .breadcrumb {
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .breadcrumb:hover {
+            color: var(--accent);
+        }
+
+        .breadcrumb-separator {
+            color: var(--text-muted);
+            margin: 0 8px;
+        }
+
+        /* Main Workspace Layout */
+        #workspace {
+            display: flex;
+            flex: 1;
+            height: calc(100vh - 48px);
+        }
+
+        /* Left Panel - Library */
+        #library-panel {
+            width: 260px;
+            background-color: var(--bg-panel);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel-header {
+            padding: 12px 16px;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-muted);
+            border-bottom: 1px solid var(--border);
+            background: #1a1a1a;
+        }
+
+        .library-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px;
+        }
+
+        .lib-category {
+            margin-bottom: 16px;
+        }
+
+        .lib-category-title {
+            font-size: 11px;
+            color: var(--text-muted);
+            padding: 4px 8px;
+            margin-bottom: 4px;
+        }
+
+        .lib-item {
+            padding: 8px;
+            border-radius: 4px;
+            cursor: grab;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: background 0.2s;
+        }
+
+        .lib-item:hover {
+            background-color: rgba(255, 255, 255, 0.05);
+        }
+
+        .lib-item svg {
+            width: 24px;
+            height: 24px;
+            stroke: var(--text-main);
+            fill: none;
+            stroke-width: 1.5;
+        }
+
+        /* Center - Canvas */
+        #canvas-container {
+            flex: 1;
+            position: relative;
+            background-color: var(--bg-canvas);
+            overflow: hidden;
+            background-image:
+                linear-gradient(var(--grid-color) 1px, transparent 1px),
+                linear-gradient(90deg, var(--grid-color) 1px, transparent 1px);
+            background-size: 20px 20px;
+            background-position: center center;
+        }
+
+        svg#main-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* Right Panel - Inspector */
+        #inspector-panel {
+            width: 300px;
+            background-color: var(--bg-panel);
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .prop-group {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .prop-row {
+            display: flex;
+            flex-direction: column;
+            margin-bottom: 12px;
+        }
+
+        .prop-row:last-child {
+            margin-bottom: 0;
+        }
+
+        .prop-label {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-bottom: 4px;
+        }
+
+        .prop-input {
+            background-color: var(--bg-dark);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+            padding: 6px 8px;
+            border-radius: 4px;
+            font-size: 13px;
+            outline: none;
+        }
+
+        .prop-input:focus {
+            border-color: var(--accent);
+        }
+
+        select.prop-input {
+            appearance: none;
+            cursor: pointer;
+        }
+
+        .btn {
+            background-color: var(--bg-dark);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            width: 100%;
+            transition: all 0.2s;
+        }
+
+        .btn:hover {
+            background-color: var(--border);
+        }
+
+        .btn.primary {
+            background-color: var(--accent);
+            border-color: var(--accent);
+        }
+
+        .btn.primary:hover {
+            background-color: var(--accent-hover);
+        }
+
+        /* SVG Element Styles */
+        .component-group {
+            cursor: move;
+        }
+
+        .component-body {
+            stroke: var(--text-main);
+            stroke-width: 2;
+            fill: var(--bg-dark);
+        }
+
+        .component-text {
+            fill: var(--text-main);
+            font-size: 12px;
+            font-family: monospace;
+            pointer-events: none;
+        }
+
+        .component-group.selected .component-body {
+            stroke: var(--accent);
+            filter: drop-shadow(0 0 4px var(--accent));
+        }
+
+        .pin {
+            fill: var(--bg-dark);
+            stroke: var(--pin-default);
+            stroke-width: 2;
+            cursor: crosshair;
+            transition: all 0.2s;
+        }
+
+        .pin:hover,
+        .pin.hovered {
+            stroke: var(--pin-hover);
+            r: 6;
+        }
+
+        .pin.connected {
+            stroke: var(--pin-connected);
+            fill: var(--pin-connected);
+        }
+
+        .wire {
+            fill: none;
+            stroke-width: 3;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            pointer-events: stroke;
+            cursor: pointer;
+        }
+
+        .wire:hover {
+            stroke: var(--accent) !important;
+            stroke-width: 5;
+        }
+
+        .wire.selected {
+            stroke: var(--accent) !important;
+            stroke-width: 4;
+        }
+
+        .wire-workbench {
+            stroke: var(--wire-workbench);
+        }
+
+        .wire-schematic {
+            stroke: var(--wire-schematic);
+            stroke-width: 2;
+        }
+
+        #wiring-preview {
+            stroke-dasharray: 4;
+            opacity: 0.7;
+            pointer-events: none;
+        }
+
+        #empty-inspector {
+            padding: 32px 16px;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 13px;
+        }
+
+        /* Range Sliders for Dials */
+        .prop-slider {
+            width: 100%;
+            margin-top: 8px;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+
+        /* Toggle Switch UI for Inspector */
+        .toggle-switch-container {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 22px;
+        }
+
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .slider-round {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #333;
+            transition: .3s;
+            border-radius: 22px;
+            border: 1px solid var(--border);
+        }
+
+        .slider-round:before {
+            position: absolute;
+            content: "";
+            height: 16px;
+            width: 16px;
+            left: 2px;
+            bottom: 2px;
+            background-color: white;
+            transition: .3s;
+            border-radius: 50%;
+        }
+
+        input:checked+.slider-round {
+            background-color: var(--accent);
+        }
+
+        input:checked+.slider-round:before {
+            transform: translateX(22px);
+        }
+
+        /* Interactive Footswitch SVG CSS */
+        .footswitch-button {
+            cursor: pointer;
+            transition: transform 0.1s ease;
+        }
+
+        .footswitch-button:hover circle.switch-top {
+            fill: #e0e0e0;
+        }
+
+        .footswitch-button:active {
+            transform: scale(0.93);
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="toolbar">
+        <div id="breadcrumb-container">
+            <span class="breadcrumb" id="nav-workbench">Workbench</span>
+            <span id="nav-separator" class="breadcrumb-separator" style="display:none;">/</span>
+            <span class="breadcrumb" id="nav-current-device" style="display:none;">Device Name</span>
+        </div>
+    </div>
+
+    <div id="workspace">
+        <div id="library-panel">
+            <div class="panel-header" id="library-header">Workbench Components</div>
+            <div class="library-content" id="library-content">
+                <!-- Populated by JS based on context -->
+            </div>
+        </div>
+
+        <div id="canvas-container">
+            <svg id="main-canvas">
+                <g id="transform-group">
+                    <g id="wires-layer"></g>
+                    <g id="components-layer"></g>
+                    <path id="wiring-preview" fill="none" stroke="var(--accent)" stroke-width="2"></path>
+                </g>
+            </svg>
+        </div>
+
+        <div id="inspector-panel">
+            <div class="panel-header">Inspector</div>
+            <div id="inspector-content">
+                <div id="empty-inspector">Select a component to edit properties.</div>
+                <!-- Populated by JS -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* ============================
+           Constants
+        ============================ */
+        const MODE_WORKBENCH = 'WORKBENCH';
+        const MODE_SCHEMATIC = 'SCHEMATIC';
+        const GRID_SIZE = 20;
+
+        // Generate simple UUIDs
+        const generateId = () => Math.random().toString(36).substr(2, 9);
+
+        // Snap coordinates to grid
+        const snapToGrid = (val) => Math.round(val / GRID_SIZE) * GRID_SIZE;
+
+        /* ============================
+           Models
+        ============================ */
+
+        class GraphData {
+            constructor() {
+                this.nodes = {}; // ID -> NodeInstance
+                this.connections = {}; // ID -> ConnectionInstance
+            }
+            addNode(node) { this.nodes[node.id] = node; }
+            removeNode(id) {
+                // Remove associated connections first
+                Object.values(this.connections).forEach(conn => {
+                    if (conn.fromNodeId === id || conn.toNodeId === id) this.removeConnection(conn.id);
+                });
+                delete this.nodes[id];
+            }
+            addConnection(conn) { this.connections[conn.id] = conn; }
+            removeConnection(id) { delete this.connections[id]; }
+        }
+
+        class NodeInstance {
+            constructor(type, x, y, name) {
+                this.id = 'node_' + generateId();
+                this.type = type;
+                this.x = x;
+                this.y = y;
+                this.rotation = 0;
+                this.name = name || type;
+                this.properties = {}; // Store component specific data (resistance, model, etc)
+
+                // For devices holding schematics
+                this.internalGraph = null;
+
+                // Initialize default properties based on definition
+                const def = ComponentDef[type];
+                if (def && def.defaultProps) {
+                    this.properties = JSON.parse(JSON.stringify(def.defaultProps));
+                }
+            }
+        }
+
+        class ConnectionInstance {
+            constructor(fromNodeId, fromPinId, toNodeId, toPinId) {
+                this.id = 'conn_' + generateId();
+                this.fromNodeId = fromNodeId;
+                this.fromPinId = fromPinId;
+                this.toNodeId = toNodeId;
+                this.toPinId = toPinId;
+            }
+        }
+
+        /* ============================
+           Components (Library Defs)
+        ============================ */
+        // SVG drawing helpers
+        const svgb = (width, height, content) => `<g class="component-svg-wrapper">${content}</g>`;
+        const rect = (w, h, r, cls = "component-body") => `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="${r}" class="${cls}"/>`;
+        const circle = (r, cls = "component-body", cy = 0) => `<circle cx="0" cy="${cy}" r="${r}" class="${cls}"/>`;
+        const path = (d, cls = "component-body") => `<path d="${d}" class="${cls}" fill="none"/>`;
+        const text = (str, y = 0, extraStyle = "") => `<text x="0" y="${y}" text-anchor="middle" class="component-text" style="${extraStyle}">${str}</text>`;
+
+        // Helper to draw visual interactive knobs
+        const knob = (cx, cy, label, value) => {
+            const rot = -135 + (value / 100) * 270;
+            return `<g transform="translate(${cx}, ${cy})">
+                <circle cx="0" cy="0" r="14" fill="#222" stroke="#444" stroke-width="2"/>
+                <line x1="0" y1="0" x2="0" y2="-10" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" transform="rotate(${rot})"/>
+                <text x="0" y="24" class="component-text" style="font-size:9px; fill:var(--text-muted);">${label}</text>
+            </g>`;
+        };
+
+        // Helper to draw realistic interactive 3D stomp footswitch and status LED
+        const footswitch = (cy, enabled, ledColor = "#ff0000") => {
+            const glow = enabled ? `filter="drop-shadow(0 0 6px ${ledColor})"` : '';
+            const ledFill = enabled ? ledColor : '#222222';
+            return `<g transform="translate(0, ${cy})">
+                <!-- Status LED -->
+                <circle cx="0" cy="-20" r="5" fill="${ledFill}" stroke="#444" stroke-width="1.5" ${glow}/>
+                <!-- 3D Metal Footswitch Button -->
+                <g class="footswitch-button" data-action="toggle-switch">
+                    <circle cx="0" cy="8" r="16" fill="#666" stroke="#333" stroke-width="2"/>
+                    <circle cx="0" cy="8" r="12" fill="#888" stroke="#aaa" stroke-width="1.5"/>
+                    <circle cx="0" cy="8" r="8" fill="#ccc" class="switch-top"/>
+                </g>
+            </g>`;
+        };
+
+        const ComponentDef = {
+            // --- WORKBENCH DEVICES ---
+            'AudioSource': {
+                context: MODE_WORKBENCH, category: 'System', name: 'Audio Source',
+                svg: svgb(80, 80, rect(80, 80, 8) + path('M-10,-15 L15,0 L-10,15 Z', 'component-body') + text('SOURCE', 30)),
+                pins: [{ id: 'out', x: 40, y: 0, dir: 'out' }],
+                undeletable: true
+            },
+            'AudioOutput': {
+                context: MODE_WORKBENCH, category: 'System', name: 'Audio Output',
+                svg: svgb(80, 80, rect(80, 80, 8) + path('M-20,-10 L-20,10 M-10,-20 L-10,20 M0,-30 L0,30 M10,-20 L10,20 M20,-10 L20,10', 'component-body') + text('OUTPUT', 35)),
+                pins: [{ id: 'in', x: -40, y: 0, dir: 'in' }],
+                undeletable: true
+            },
+            'OverdrivePedal': {
+                context: MODE_WORKBENCH, category: 'Devices', name: 'Overdrive Pedal',
+                defaultProps: { enabled: true, drive: 50, tone: 50, level: 50 },
+                svg: (p) => svgb(100, 140, rect(100, 140, 12, 'component-body') + text('9V DC', -55, 'font-size:9px;') + circle(4, 'component-body', -45) + text('OVERDRIVE', -30, 'font-size:11px; font-weight:bold; fill:#e2a04a;') + knob(-24, -5, 'DRIVE', p.drive) + knob(24, -5, 'TONE', p.tone) + knob(0, 32, 'LEVEL', p.level) + footswitch(50, p.enabled, '#357abd')),
+                pins: [{ id: 'in', x: -50, y: 0, dir: 'in' }, { id: 'out', x: 50, y: 0, dir: 'out' }],
+                hasSchematic: true
+            },
+            'FuzzPedal': {
+                context: MODE_WORKBENCH, category: 'Devices', name: 'Fuzz Pedal',
+                defaultProps: { enabled: true, fuzz: 80, volume: 50 },
+                svg: (p) => svgb(100, 140, rect(100, 140, 12, 'component-body') + text('9V DC', -55, 'font-size:9px;') + circle(4, 'component-body', -45) + text('FUZZ', -30, 'font-size:12px; font-weight:bold; fill:#e24a4a;') + knob(-22, 5, 'FUZZ', p.fuzz) + knob(22, 5, 'VOL', p.volume) + footswitch(50, p.enabled, '#e24a4a')),
+                pins: [{ id: 'in', x: -50, y: 0, dir: 'in' }, { id: 'out', x: 50, y: 0, dir: 'out' }],
+                hasSchematic: true
+            },
+            'KlonCentaur': {
+                context: MODE_WORKBENCH, category: 'Devices', name: 'Centaur Overdrive',
+                defaultProps: { enabled: true, gain: 50, treble: 50, output: 50 },
+                svg: (p) => svgb(140, 120, `<rect x="-70" y="-60" width="140" height="120" rx="12" style="stroke:var(--text-main); stroke-width:2; fill:#b89947;"/>` + text('9V DC', -65, 'font-size:9px; fill:var(--bg-dark);') + circle(4, 'component-body', -55) + text('CENTAUR', -30, 'font-size:13px; font-weight:bold; fill:#4a1c1c; font-style:italic;') + knob(-40, 5, 'GAIN', p.gain) + knob(0, 5, 'TREBLE', p.treble) + knob(40, 5, 'OUTPUT', p.output) + footswitch(42, p.enabled, '#50c878')),
+                pins: [{ id: 'in', x: -70, y: 0, dir: 'in' }, { id: 'out', x: 70, y: 0, dir: 'out' }],
+                hasSchematic: true
+            },
+            'ReverbPedal': {
+                context: MODE_WORKBENCH, category: 'Devices', name: 'Reverb Pedal',
+                defaultProps: { enabled: true, mix: 50, decay: 60 },
+                svg: (p) => svgb(100, 140, rect(100, 140, 12, 'component-body') + text('9V DC', -55, 'font-size:9px;') + circle(4, 'component-body', -45) + text('REVERB', -30, 'font-size:11px; font-weight:bold; fill:var(--accent);') + knob(-22, 5, 'MIX', p.mix) + knob(22, 5, 'DECAY', p.decay) + footswitch(50, p.enabled, '#4a90e2')),
+                pins: [{ id: 'in', x: -50, y: 0, dir: 'in' }, { id: 'out', x: 50, y: 0, dir: 'out' }],
+                hasSchematic: true
+            },
+            'Amplifier': {
+                context: MODE_WORKBENCH, category: 'Devices', name: 'Amplifier Head',
+                svg: svgb(160, 80, rect(160, 80, 4, 'component-body') + rect(140, 40, 2, 'component-body') + text('AMP', 0)),
+                pins: [{ id: 'in', x: -80, y: 20, dir: 'in' }, { id: 'send', x: 80, y: -20, dir: 'out' }, { id: 'return', x: 80, y: 0, dir: 'in' }, { id: 'spk', x: 80, y: 20, dir: 'out' }],
+                hasSchematic: true
+            },
+
+            // --- SCHEMATIC COMPONENTS ---
+            // Passives
+            'Resistor': {
+                context: MODE_SCHEMATIC, category: 'Passive', name: 'Resistor',
+                svg: svgb(60, 20, path('M-30,0 L-20,0 L-15,-10 L-5,10 L5,-10 L15,10 L20,0 L30,0')),
+                pins: [{ id: '1', x: -30, y: 0 }, { id: '2', x: 30, y: 0 }],
+                defaultProps: { value: '10k' }
+            },
+            'Potentiometer': {
+                context: MODE_SCHEMATIC, category: 'Passive', name: 'Potentiometer',
+                svg: svgb(60, 40, path('M-30,0 L-20,0 L-15,-10 L-5,10 L5,-10 L15,10 L20,0 L30,0') + path('M0,30 L0,15 L-5,20 M0,15 L5,20')),
+                pins: [{ id: '1', x: -30, y: 0 }, { id: '2', x: 30, y: 0 }, { id: 'wiper', x: 0, y: 30 }],
+                defaultProps: { value: '100k', taper: 'Linear' }
+            },
+            'Capacitor': {
+                context: MODE_SCHEMATIC, category: 'Passive', name: 'Capacitor',
+                svg: svgb(40, 40, path('M-20,0 L-5,0 M-5,-15 L-5,15 M5,-15 L5,15 M5,0 L20,0')),
+                pins: [{ id: '1', x: -20, y: 0 }, { id: '2', x: 20, y: 0 }],
+                defaultProps: { value: '100nF' }
+            },
+            'ElectrolyticCap': {
+                context: MODE_SCHEMATIC, category: 'Passive', name: 'Electrolytic Cap',
+                svg: svgb(40, 40, path('M-20,0 L-5,0 M-5,-15 L-5,15 M5,-15 C15,-15 15,15 5,15 M10,0 L20,0') + path('M-15,-10 L-9,-10 M-12,-13 L-12,-7', 'component-body')),
+                pins: [{ id: '+', x: -20, y: 0 }, { id: '-', x: 20, y: 0 }],
+                defaultProps: { value: '10uF' }
+            },
+
+            // Semiconductors
+            'SiliconDiode': {
+                context: MODE_SCHEMATIC, category: 'Semiconductor', name: 'Silicon Diode',
+                svg: svgb(40, 20, path('M-20,0 L-10,0 L10,-10 L10,10 L-10,0 M10,0 L20,0 M-10,-10 L-10,10')),
+                pins: [{ id: 'A', x: -20, y: 0 }, { id: 'K', x: 20, y: 0 }],
+                defaultProps: { model: '1N4148' }
+            },
+            'GermaniumDiode': {
+                context: MODE_SCHEMATIC, category: 'Semiconductor', name: 'Germanium Diode',
+                svg: svgb(40, 20, path('M-20,0 L-10,0 L10,-10 L10,10 L-10,0 M10,0 L20,0 M-10,-10 L-10,10') + path('M2,-5 L10,-5', 'component-body')),
+                pins: [{ id: 'A', x: -20, y: 0 }, { id: 'K', x: 20, y: 0 }],
+                defaultProps: { model: '1N34A' }
+            },
+            'BJT': {
+                context: MODE_SCHEMATIC, category: 'Semiconductor', name: 'BJT Transistor',
+                svg: svgb(40, 60, path('M-20,0 L0,0 M0,-15 L0,15 M0,-10 L15,-20 L20,-20 M0,10 L15,20 L20,20') + path('M10,12 L15,20 L7,17 Z', 'component-body') + circle(22)),
+                pins: [{ id: 'B', x: -20, y: 0 }, { id: 'C', x: 20, y: -20 }, { id: 'E', x: 20, y: 20 }],
+                defaultProps: { type: 'NPN', model: '2N3904' }
+            },
+
+            // ICs
+            'OpAmp': {
+                context: MODE_SCHEMATIC, category: 'IC', name: 'Op-Amp',
+                svg: svgb(80, 80, path('M-20,-30 L40,0 L-20,30 Z') + path('M-40,-15 L-20,-15 M-35,-15 L-30,-15 M-32.5,-17.5 L-32.5,-12.5') + path('M-40,15 L-20,15 M-35,15 L-30,15') + path('M40,0 L60,0') + path('M10,-15 L10,-40') + path('M10,15 L10,40')),
+                pins: [{ id: 'In+', x: -40, y: -15 }, { id: 'In-', x: -40, y: 15 }, { id: 'Out', x: 60, y: 0 }, { id: 'V+', x: 10, y: -40 }, { id: 'V-', x: 10, y: 40 }],
+                defaultProps: { model: 'TL072' }
+            },
+            'PT2399': {
+                context: MODE_SCHEMATIC, category: 'IC', name: 'PT2399 Delay',
+                svg: svgb(80, 140, rect(80, 140, 4) + path('M-10,-70 L10,-70 L0,-60 Z', 'component-body') + text('PT2399', 0)),
+                pins: [
+                    { id: '1', x: -40, y: -45 }, { id: '2', x: -40, y: -30 }, { id: '3', x: -40, y: -15 }, { id: '4', x: -40, y: 0 }, { id: '5', x: -40, y: 15 }, { id: '6', x: -40, y: 30 }, { id: '7', x: -40, y: 45 }, { id: '8', x: -40, y: 60 },
+                    { id: '16', x: 40, y: -45 }, { id: '15', x: 40, y: -30 }, { id: '14', x: 40, y: -15 }, { id: '13', x: 40, y: 0 }, { id: '12', x: 40, y: 15 }, { id: '11', x: 40, y: 30 }, { id: '10', x: 40, y: 45 }, { id: '9', x: 40, y: 60 }
+                ],
+                defaultProps: { delayTime: '300ms' }
+            },
+            'ReverbTank': {
+                context: MODE_SCHEMATIC, category: 'Electro-Mechanical', name: 'Spring Tank',
+                svg: svgb(140, 60, rect(140, 60, 4) + path('M-50,-10 Q-40,-25 -30,-10 T-10,-10 T10,-10 T30,-10 T50,-10') + path('M-50,10 Q-40,25 -30,10 T-10,10 T10,10 T30,10 T50,10') + text('SPRING TANK', 0)),
+                pins: [{ id: 'In', x: -70, y: 0 }, { id: 'Out', x: 70, y: 0 }, { id: 'Gnd', x: 0, y: 30 }],
+                defaultProps: { decay: 'Long', impedance: '8 ohm' }
+            },
+
+            // Power/Ports
+            'Ground': {
+                context: MODE_SCHEMATIC, category: 'Power', name: 'Ground',
+                svg: svgb(20, 30, path('M0,-15 L0,0 M-15,0 L15,0 M-10,5 L10,5 M-5,10 L5,10')),
+                pins: [{ id: 'gnd', x: 0, y: -15 }]
+            },
+            'VoltageSource': {
+                context: MODE_SCHEMATIC, category: 'Power', name: 'VCC',
+                svg: svgb(20, 30, path('M0,15 L0,0 M-10,0 L10,0 M0,0 L0,-10 L-5,-5 M0,-10 L5,-5')),
+                pins: [{ id: 'vcc', x: 0, y: 15 }],
+                defaultProps: { value: '9V' }
+            },
+            'InputJack': {
+                context: MODE_SCHEMATIC, category: 'Ports', name: 'Input Jack',
+                svg: svgb(40, 40, path('M-20,0 L-5,0 L5,-10 L15,-10') + path('M-20,20 L15,20')),
+                pins: [{ id: 'tip', x: -20, y: 0 }, { id: 'sleeve', x: -20, y: 20 }]
+            },
+            'OutputJack': {
+                context: MODE_SCHEMATIC, category: 'Ports', name: 'Output Jack',
+                svg: svgb(40, 40, path('M20,0 L5,0 L-5,-10 L-15,-10') + path('M20,20 L-15,20')),
+                pins: [{ id: 'tip', x: 20, y: 0 }, { id: 'sleeve', x: 20, y: 20 }]
+            },
+            'Junction': {
+                context: MODE_SCHEMATIC, category: 'Utility', name: 'Junction',
+                svg: svgb(10, 10, `<circle cx="0" cy="0" r="4" style="fill:var(--text-main)"/>`),
+                pins: [{ id: 'j', x: 0, y: 0 }]
+            }
+        };
+
+        /* ============================
+           Application State
+        ============================ */
+        const AppState = {
+            mode: MODE_WORKBENCH,
+            activeContextId: null, // null = root workbench, otherwise Device Node ID
+            graphs: {
+                root: new GraphData() // Workbench graph
+            },
+            selection: null, // Currently selected node ID
+
+            // Viewport
+            panX: 0, panY: 0, zoom: 1,
+            isPanning: false, panStartX: 0, panStartY: 0,
+
+            // Wiring Interaction
+            wiring: {
+                active: false,
+                sourceNodeId: null,
+                sourcePinId: null,
+                targetNodeId: null,
+                targetPinId: null,
+                currentX: 0,
+                currentY: 0
+            }
+        };
+
+        /* ============================
+           Audio Engine (Routing & DSP)
+        ============================ */
+        const AudioSys = {
+            ctx: null,
+            buffer: null,
+            fileName: 'No audio loaded',
+            sourceNode: null,
+            audioNodes: {}, // Stores {in, out, internal, bypassGain, fxGain} for each device
+            reverbBuffer: null // Cached synthetic impulse response
+        };
+
+        // Generate non-linear distortion curves for Overdrive and Fuzz
+        function makeDistortionCurve(amount, type = 'soft') {
+            const k = typeof amount === 'number' ? amount : 50;
+            const n_samples = 44100;
+            const curve = new Float32Array(n_samples);
+            const deg = Math.PI / 180;
+            let x;
+            for (let i = 0; i < n_samples; ++i) {
+                x = i * 2 / n_samples - 1;
+                if (type === 'soft') {
+                    // Tube Screamer style soft clipping
+                    curve[i] = (3 + k) * x * 20 * deg / (Math.PI + k * Math.abs(x));
+                } else if (type === 'hard') {
+                    // Fuzz Face style heavy asymmetric clipping
+                    curve[i] = Math.sign(x) * Math.pow(Math.abs(x), 1 / ((k / 20) + 1));
+                }
+            }
+            return curve;
+        }
+
+        function initAudio() {
+            if (!AudioSys.ctx) AudioSys.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        async function handleAudioUpload(event) {
+            initAudio();
+            const file = event.target.files[0];
+            if (!file) return;
+
+            AudioSys.fileName = 'Loading...';
+            const statusEl = document.getElementById('audio-status');
+            if (statusEl) statusEl.innerText = AudioSys.fileName;
+
+            const arrayBuffer = await file.arrayBuffer();
+            AudioSys.buffer = await AudioSys.ctx.decodeAudioData(arrayBuffer);
+            AudioSys.fileName = file.name;
+
+            if (statusEl) statusEl.innerText = 'Ready: ' + AudioSys.fileName;
+        }
+
+        // Synthesize a reverb impulse response
+        function generateImpulseResponse(ctx, duration = 2.5, decay = 2.0) {
+            const sampleRate = ctx.sampleRate;
+            const length = sampleRate * duration;
+            const impulse = ctx.createBuffer(2, length, sampleRate);
+            const left = impulse.getChannelData(0);
+            const right = impulse.getChannelData(1);
+            for (let i = 0; i < length; i++) {
+                left[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+                right[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+            }
+            return impulse;
+        }
+
+        // Live DSP parameter updates (when moving sliders or clicking switches)
+        function updateLiveAudioParams(nodeId, props) {
+            const nodes = AudioSys.audioNodes[nodeId];
+            if (!nodes) return;
+
+            const nodeType = AppState.graphs.root.nodes[nodeId]?.type;
+            const now = AudioSys.ctx.currentTime;
+
+            // Toggle True Bypass vs FX path smoothly
+            if (nodes.bypassGain && nodes.fxGain) {
+                const enabled = props.enabled !== false;
+                nodes.bypassGain.gain.setTargetAtTime(enabled ? 0 : 1, now, 0.02);
+                nodes.fxGain.gain.setTargetAtTime(enabled ? 1 : 0, now, 0.02);
+            }
+
+            if (nodeType === 'OverdrivePedal' && nodes.shaper) {
+                nodes.shaper.curve = makeDistortionCurve(props.drive, 'soft');
+                nodes.filter.frequency.setTargetAtTime(200 + (props.tone / 100) * 4800, now, 0.05);
+                nodes.outGain.gain.setTargetAtTime((props.level / 100) * 2, now, 0.05);
+            }
+            else if (nodeType === 'KlonCentaur' && nodes.shaper) {
+                const gainVal = props.gain / 100;
+                nodes.splitClean.gain.setTargetAtTime(1.0 - (gainVal * 0.7), now, 0.05);
+                nodes.splitDrive.gain.setTargetAtTime(gainVal * 2.0, now, 0.05);
+                nodes.shaper.curve = makeDistortionCurve(props.gain, 'hard');
+                nodes.filter.gain.setTargetAtTime((props.treble - 50) / 2, now, 0.05);
+                nodes.outGain.gain.setTargetAtTime((props.output / 100) * 2, now, 0.05);
+            }
+            else if (nodeType === 'FuzzPedal' && nodes.shaper) {
+                nodes.shaper.curve = makeDistortionCurve(props.fuzz, 'hard');
+                nodes.outGain.gain.setTargetAtTime((props.volume / 100) * 1.5, now, 0.05);
+            }
+            else if (nodeType === 'ReverbPedal' && nodes.dry && nodes.wet) {
+                const mix = props.mix / 100;
+                nodes.dry.gain.setTargetAtTime(1 - mix, now, 0.05);
+                nodes.wet.gain.setTargetAtTime(mix * 1.5, now, 0.05);
+            }
+        }
+
+        function updateAudioRouting() {
+            if (!AudioSys.ctx) return;
+
+            // Disconnect all previous nodes to prevent feedback loops/duplicates
+            Object.values(AudioSys.audioNodes).forEach(nodePair => {
+                ['in', 'out', 'internal', 'dry', 'wet', 'bypassGain', 'fxGain'].forEach(k => {
+                    if (nodePair[k] && nodePair[k] !== AudioSys.ctx.destination) {
+                        try { nodePair[k].disconnect(); } catch (e) { }
+                    }
+                });
+            });
+            AudioSys.audioNodes = {};
+
+            const graph = AppState.graphs.root;
+
+            // Helper to wire True-Bypass switching into pedals
+            const attachBypassRouting = (inputNode, fxOutputNode, isEnabled) => {
+                const outputNode = AudioSys.ctx.createGain();
+                const bypassGain = AudioSys.ctx.createGain();
+                const fxGain = AudioSys.ctx.createGain();
+
+                bypassGain.gain.value = isEnabled ? 0 : 1;
+                fxGain.gain.value = isEnabled ? 1 : 0;
+
+                // Input splits to both Bypass cable and FX Circuit
+                inputNode.connect(bypassGain);
+                fxOutputNode.connect(fxGain);
+
+                // Re-combine at output node
+                bypassGain.connect(outputNode);
+                fxGain.connect(outputNode);
+
+                return { bypassGain, fxGain, finalOutput: outputNode };
+            };
+
+            // Create DSP chains for every device
+            Object.keys(graph.nodes).forEach(id => {
+                const nodeType = graph.nodes[id].type;
+                const props = graph.nodes[id].properties;
+                const isEnabled = props.enabled !== false;
+
+                if (nodeType === 'AudioOutput') {
+                    AudioSys.audioNodes[id] = { in: AudioSys.ctx.destination, out: null };
+                }
+                else if (nodeType === 'OverdrivePedal') {
+                    const input = AudioSys.ctx.createGain();
+                    const shaper = AudioSys.ctx.createWaveShaper();
+                    const filter = AudioSys.ctx.createBiquadFilter();
+                    const fxOut = AudioSys.ctx.createGain();
+
+                    shaper.curve = makeDistortionCurve(props.drive, 'soft');
+                    shaper.oversample = '4x';
+
+                    filter.type = 'lowpass';
+                    filter.frequency.value = 200 + (props.tone / 100) * 4800;
+                    fxOut.gain.value = (props.level / 100) * 2;
+
+                    input.connect(shaper); shaper.connect(filter); filter.connect(fxOut);
+
+                    const bypass = attachBypassRouting(input, fxOut, isEnabled);
+                    AudioSys.audioNodes[id] = { in: input, out: bypass.finalOutput, shaper, filter, outGain: fxOut, bypassGain: bypass.bypassGain, fxGain: bypass.fxGain };
+                }
+                else if (nodeType === 'KlonCentaur') {
+                    const input = AudioSys.ctx.createGain();
+                    const splitClean = AudioSys.ctx.createGain();
+                    const splitDrive = AudioSys.ctx.createGain();
+                    const shaper = AudioSys.ctx.createWaveShaper();
+                    const filter = AudioSys.ctx.createBiquadFilter();
+                    const fxOut = AudioSys.ctx.createGain();
+
+                    const gainVal = props.gain / 100;
+                    splitClean.gain.value = 1.0 - (gainVal * 0.7);
+                    splitDrive.gain.value = gainVal * 2.0;
+
+                    shaper.curve = makeDistortionCurve(props.gain, 'hard');
+                    shaper.oversample = '4x';
+
+                    filter.type = 'highshelf';
+                    filter.frequency.value = 1000;
+                    filter.gain.value = (props.treble - 50) / 2;
+
+                    fxOut.gain.value = (props.output / 100) * 2;
+
+                    input.connect(splitClean);
+                    input.connect(splitDrive);
+                    splitDrive.connect(shaper);
+                    shaper.connect(filter);
+                    splitClean.connect(filter);
+                    filter.connect(fxOut);
+
+                    const bypass = attachBypassRouting(input, fxOut, isEnabled);
+                    AudioSys.audioNodes[id] = { in: input, out: bypass.finalOutput, splitClean, splitDrive, shaper, filter, outGain: fxOut, bypassGain: bypass.bypassGain, fxGain: bypass.fxGain };
+                }
+                else if (nodeType === 'FuzzPedal') {
+                    const input = AudioSys.ctx.createGain();
+                    const shaper = AudioSys.ctx.createWaveShaper();
+                    const fxOut = AudioSys.ctx.createGain();
+
+                    shaper.curve = makeDistortionCurve(props.fuzz, 'hard');
+                    shaper.oversample = '4x';
+                    fxOut.gain.value = (props.volume / 100) * 1.5;
+
+                    input.connect(shaper); shaper.connect(fxOut);
+
+                    const bypass = attachBypassRouting(input, fxOut, isEnabled);
+                    AudioSys.audioNodes[id] = { in: input, out: bypass.finalOutput, shaper, outGain: fxOut, bypassGain: bypass.bypassGain, fxGain: bypass.fxGain };
+                }
+                else if (nodeType === 'ReverbPedal') {
+                    const input = AudioSys.ctx.createGain();
+                    const convolver = AudioSys.ctx.createConvolver();
+                    const fxOut = AudioSys.ctx.createGain();
+
+                    if (!AudioSys.reverbBuffer) {
+                        AudioSys.reverbBuffer = generateImpulseResponse(AudioSys.ctx);
+                    }
+                    convolver.buffer = AudioSys.reverbBuffer;
+
+                    const dryGain = AudioSys.ctx.createGain();
+                    const wetGain = AudioSys.ctx.createGain();
+                    dryGain.gain.value = 1 - (props.mix / 100);
+                    wetGain.gain.value = (props.mix / 100) * 1.5;
+
+                    input.connect(dryGain);
+                    input.connect(convolver);
+                    convolver.connect(wetGain);
+
+                    dryGain.connect(fxOut);
+                    wetGain.connect(fxOut);
+
+                    const bypass = attachBypassRouting(input, fxOut, isEnabled);
+                    AudioSys.audioNodes[id] = { in: input, out: bypass.finalOutput, internal: convolver, dry: dryGain, wet: wetGain, bypassGain: bypass.bypassGain, fxGain: bypass.fxGain };
+                }
+                else {
+                    // Pass-through devices
+                    const passGain = AudioSys.ctx.createGain();
+                    AudioSys.audioNodes[id] = { in: passGain, out: passGain };
+                }
+            });
+
+            // Route audio matching the visual cables
+            Object.values(graph.connections).forEach(conn => {
+                const n1 = graph.nodes[conn.fromNodeId];
+                const n2 = graph.nodes[conn.toNodeId];
+                if (!n1 || !n2) return;
+
+                const p1 = ComponentDef[n1.type].pins.find(p => p.id === conn.fromPinId);
+                const p2 = ComponentDef[n2.type].pins.find(p => p.id === conn.toPinId);
+                if (!p1 || !p2) return;
+
+                let sourceId, targetId;
+                if (p1.dir === 'out' && p2.dir === 'in') {
+                    sourceId = conn.fromNodeId; targetId = conn.toNodeId;
+                } else if (p1.dir === 'in' && p2.dir === 'out') {
+                    sourceId = conn.toNodeId; targetId = conn.fromNodeId;
+                } else {
+                    return; // Invalid audio flow
+                }
+
+                if (AudioSys.audioNodes[sourceId]?.out && AudioSys.audioNodes[targetId]?.in) {
+                    AudioSys.audioNodes[sourceId].out.connect(AudioSys.audioNodes[targetId].in);
+                }
+            });
+
+            // Re-attach source node if playing
+            if (AudioSys.sourceNode) {
+                try { AudioSys.sourceNode.disconnect(); } catch (e) { }
+                const sourceIds = Object.keys(graph.nodes).filter(id => graph.nodes[id].type === 'AudioSource');
+                sourceIds.forEach(id => {
+                    if (AudioSys.audioNodes[id]?.in) {
+                        AudioSys.sourceNode.connect(AudioSys.audioNodes[id].in);
+                    }
+                });
+            }
+        }
+
+        function playAudio() {
+            if (!AudioSys.buffer) {
+                alert("Please upload an audio file first from the Inspector.");
+                return;
+            }
+            initAudio();
+            stopAudio();
+
+            updateAudioRouting();
+
+            AudioSys.sourceNode = AudioSys.ctx.createBufferSource();
+            AudioSys.sourceNode.buffer = AudioSys.buffer;
+            AudioSys.sourceNode.loop = true;
+
+            const graph = AppState.graphs.root;
+            const sourceIds = Object.keys(graph.nodes).filter(id => graph.nodes[id].type === 'AudioSource');
+
+            sourceIds.forEach(id => {
+                if (AudioSys.audioNodes[id]?.in) {
+                    AudioSys.sourceNode.connect(AudioSys.audioNodes[id].in);
+                }
+            });
+
+            AudioSys.sourceNode.start();
+        }
+
+        function stopAudio() {
+            if (AudioSys.sourceNode) {
+                try { AudioSys.sourceNode.stop(); } catch (e) { }
+                try { AudioSys.sourceNode.disconnect(); } catch (e) { }
+                AudioSys.sourceNode = null;
+            }
+        }
+
+        // Initialize root graph with default Source and Output
+        const sourceNode = new NodeInstance('AudioSource', -200, 0, 'Guitar');
+        const outNode = new NodeInstance('AudioOutput', 200, 0, 'Main Out');
+        AppState.graphs.root.addNode(sourceNode);
+        AppState.graphs.root.addNode(outNode);
+
+        /* ============================
+           Rendering
+        ============================ */
+        const canvas = document.getElementById('main-canvas');
+        const transformGroup = document.getElementById('transform-group');
+        const compLayer = document.getElementById('components-layer');
+        const wireLayer = document.getElementById('wires-layer');
+        const wiringPreview = document.getElementById('wiring-preview');
+
+        function getActiveGraph() {
+            if (AppState.mode === MODE_WORKBENCH) return AppState.graphs.root;
+            if (AppState.activeContextId && AppState.graphs[AppState.activeContextId]) {
+                return AppState.graphs[AppState.activeContextId];
+            }
+            return new GraphData(); // Fallback empty
+        }
+
+        function render() {
+            // Update transform
+            transformGroup.setAttribute('transform', `translate(${AppState.panX}, ${AppState.panY}) scale(${AppState.zoom})`);
+
+            const graph = getActiveGraph();
+
+            // 1. Render Components
+            compLayer.innerHTML = '';
+            Object.values(graph.nodes).forEach(node => {
+                const def = ComponentDef[node.type];
+                if (!def) return;
+
+                const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+                g.setAttribute('class', `component-group ${AppState.selection === node.id ? 'selected' : ''}`);
+                g.setAttribute('transform', `translate(${node.x}, ${node.y}) rotate(${node.rotation})`);
+                g.dataset.nodeId = node.id;
+
+                // Support both static strings and dynamic functional SVGs
+                const svgContent = typeof def.svg === 'function' ? def.svg(node.properties) : def.svg;
+                g.innerHTML = svgContent;
+
+                // Label
+                const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                label.setAttribute('x', '0');
+                label.setAttribute('y', def.context === MODE_WORKBENCH ? '60' : '-30');
+                label.setAttribute('text-anchor', 'middle');
+                label.setAttribute('class', 'component-text');
+
+                let labelText = node.name;
+                if (node.properties.value) labelText += ` (${node.properties.value})`;
+                else if (node.properties.model) labelText += ` (${node.properties.model})`;
+
+                label.textContent = labelText;
+
+                if (node.rotation === 180 || node.rotation === -180 || node.rotation === 90 || node.rotation === -90) {
+                    label.setAttribute('transform', `rotate(${-node.rotation})`);
+                    label.setAttribute('y', '40');
+                }
+
+                g.appendChild(label);
+
+                // Draw Pins
+                def.pins.forEach(pinDef => {
+                    const pin = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                    pin.setAttribute('cx', pinDef.x);
+                    pin.setAttribute('cy', pinDef.y);
+                    pin.setAttribute('r', '4');
+                    pin.setAttribute('class', 'pin');
+                    pin.dataset.nodeId = node.id;
+                    pin.dataset.pinId = pinDef.id;
+
+                    const isConnected = Object.values(graph.connections).some(
+                        c => (c.fromNodeId === node.id && c.fromPinId === pinDef.id) ||
+                            (c.toNodeId === node.id && c.toPinId === pinDef.id)
+                    );
+                    if (isConnected) pin.classList.add('connected');
+
+                    g.appendChild(pin);
+                });
+
+                compLayer.appendChild(g);
+            });
+
+            // 2. Render Wires
+            wireLayer.innerHTML = '';
+            const wireClass = AppState.mode === MODE_WORKBENCH ? 'wire wire-workbench' : 'wire wire-schematic';
+
+            Object.values(graph.connections).forEach(conn => {
+                const node1 = graph.nodes[conn.fromNodeId];
+                const node2 = graph.nodes[conn.toNodeId];
+                if (!node1 || !node2) return;
+
+                const pin1Def = ComponentDef[node1.type].pins.find(p => p.id === conn.fromPinId);
+                const pin2Def = ComponentDef[node2.type].pins.find(p => p.id === conn.toPinId);
+                if (!pin1Def || !pin2Def) return;
+
+                const p1 = getAbsolutePinPos(node1, pin1Def);
+                const p2 = getAbsolutePinPos(node2, pin2Def);
+
+                const pathEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                pathEl.setAttribute('class', wireClass);
+                pathEl.dataset.connId = conn.id;
+
+                if (AppState.mode === MODE_WORKBENCH) {
+                    const dx = p2.x - p1.x;
+                    pathEl.setAttribute('d', `M ${p1.x},${p1.y} C ${p1.x + dx / 2},${p1.y} ${p2.x - dx / 2},${p2.y} ${p2.x},${p2.y}`);
+                } else {
+                    const midX = p1.x + (p2.x - p1.x) / 2;
+                    pathEl.setAttribute('d', `M ${p1.x},${p1.y} L ${midX},${p1.y} L ${midX},${p2.y} L ${p2.x},${p2.y}`);
+                }
+
+                wireLayer.appendChild(pathEl);
+            });
+
+            // 3. Render Wiring Preview
+            if (AppState.wiring.active) {
+                const srcNode = graph.nodes[AppState.wiring.sourceNodeId];
+                const srcPinDef = ComponentDef[srcNode.type].pins.find(p => p.id === AppState.wiring.sourcePinId);
+                const p1 = getAbsolutePinPos(srcNode, srcPinDef);
+                const p2 = { x: AppState.wiring.currentX, y: AppState.wiring.currentY };
+
+                if (AppState.mode === MODE_WORKBENCH) {
+                    const dx = p2.x - p1.x;
+                    wiringPreview.setAttribute('d', `M ${p1.x},${p1.y} C ${p1.x + dx / 2},${p1.y} ${p2.x - dx / 2},${p2.y} ${p2.x},${p2.y}`);
+                } else {
+                    const midX = p1.x + (p2.x - p1.x) / 2;
+                    wiringPreview.setAttribute('d', `M ${p1.x},${p1.y} L ${midX},${p1.y} L ${midX},${p2.y} L ${p2.x},${p2.y}`);
+                }
+                wiringPreview.style.display = 'block';
+            } else {
+                wiringPreview.style.display = 'none';
+            }
+
+            renderInspector();
+        }
+
+        // Helper: Calculate global x,y for a pin considering node translation and rotation
+        function getAbsolutePinPos(node, pinDef) {
+            const rad = node.rotation * (Math.PI / 180);
+            const cos = Math.cos(rad);
+            const sin = Math.sin(rad);
+            return {
+                x: node.x + (pinDef.x * cos - pinDef.y * sin),
+                y: node.y + (pinDef.x * sin + pinDef.y * cos)
+            };
+        }
+
+        // Coordinate transformation: Screen to SVG ViewBox
+        function getMouseCoords(evt) {
+            const CTM = canvas.getScreenCTM();
+            return {
+                x: (evt.clientX - CTM.e) / CTM.a,
+                y: (evt.clientY - CTM.f) / CTM.d
+            };
+        }
+
+        function getWorkspaceCoords(evt) {
+            const coords = getMouseCoords(evt);
+            return {
+                x: (coords.x - AppState.panX) / AppState.zoom,
+                y: (coords.y - AppState.panY) / AppState.zoom
+            };
+        }
+
+        /* ============================
+           Application / Navigation
+        ============================ */
+
+        function switchMode(mode, contextId = null) {
+            AppState.mode = mode;
+            AppState.activeContextId = contextId;
+            AppState.selection = null;
+
+            // Reset viewport
+            AppState.panX = canvas.clientWidth / 2;
+            AppState.panY = canvas.clientHeight / 2;
+            AppState.zoom = 1;
+
+            // Update Breadcrumbs
+            const sep = document.getElementById('nav-separator');
+            const cur = document.getElementById('nav-current-device');
+
+            if (mode === MODE_WORKBENCH) {
+                sep.style.display = 'none';
+                cur.style.display = 'none';
+                document.getElementById('library-header').textContent = 'Workbench Components';
+            } else {
+                sep.style.display = 'inline';
+                cur.style.display = 'inline';
+                const parentNode = AppState.graphs.root.nodes[contextId];
+                cur.textContent = parentNode ? parentNode.name : 'Schematic';
+                document.getElementById('library-header').textContent = 'Electronics Library';
+
+                // Initialize schematic graph if it doesn't exist
+                if (!AppState.graphs[contextId]) {
+                    AppState.graphs[contextId] = new GraphData();
+                    const graph = AppState.graphs[contextId];
+
+                    const inPort = new NodeInstance('InputJack', -300, 0, 'From Device In');
+                    const outPort = new NodeInstance('OutputJack', 300, 0, 'To Device Out');
+                    const gnd = new NodeInstance('Ground', 0, 200, 'GND');
+                    const vcc = new NodeInstance('VoltageSource', 0, -200, '9V');
+                    graph.addNode(inPort); graph.addNode(outPort); graph.addNode(gnd); graph.addNode(vcc);
+
+                    // Pre-build circuits based on Pedal Type
+                    if (parentNode && parentNode.type === 'OverdrivePedal') {
+                        const opamp = new NodeInstance('OpAmp', 0, 0, 'Gain Stage');
+                        const diode1 = new NodeInstance('SiliconDiode', -30, -100, 'D1 (Clip)');
+                        const diode2 = new NodeInstance('SiliconDiode', 30, -60, 'D2 (Clip)');
+                        diode2.rotation = 180;
+                        const drivePot = new NodeInstance('Potentiometer', 150, -100, 'Drive Control');
+                        const cap = new NodeInstance('Capacitor', -150, 0, 'Input Cap');
+
+                        graph.addNode(opamp); graph.addNode(diode1); graph.addNode(diode2); graph.addNode(drivePot); graph.addNode(cap);
+
+                        graph.addConnection(new ConnectionInstance(inPort.id, 'tip', cap.id, '1'));
+                        graph.addConnection(new ConnectionInstance(cap.id, '2', opamp.id, 'In+'));
+                        graph.addConnection(new ConnectionInstance(opamp.id, 'In-', diode1.id, 'A'));
+                        graph.addConnection(new ConnectionInstance(opamp.id, 'In-', diode2.id, 'K'));
+                        graph.addConnection(new ConnectionInstance(diode1.id, 'K', drivePot.id, '1'));
+                        graph.addConnection(new ConnectionInstance(diode2.id, 'A', drivePot.id, '1'));
+                        graph.addConnection(new ConnectionInstance(drivePot.id, 'wiper', opamp.id, 'Out'));
+                        graph.addConnection(new ConnectionInstance(opamp.id, 'Out', outPort.id, 'tip'));
+                    }
+                    else if (parentNode && parentNode.type === 'FuzzPedal') {
+                        const q1 = new NodeInstance('BJT', -100, 0, 'Q1 (NPN)');
+                        const q2 = new NodeInstance('BJT', 100, 0, 'Q2 (NPN)');
+                        const fuzzPot = new NodeInstance('Potentiometer', 0, 100, 'Fuzz Control');
+                        const volPot = new NodeInstance('Potentiometer', 200, 0, 'Volume Control');
+
+                        graph.addNode(q1); graph.addNode(q2); graph.addNode(fuzzPot); graph.addNode(volPot);
+
+                        graph.addConnection(new ConnectionInstance(inPort.id, 'tip', q1.id, 'B'));
+                        graph.addConnection(new ConnectionInstance(q1.id, 'C', q2.id, 'B'));
+                        graph.addConnection(new ConnectionInstance(q1.id, 'E', gnd.id, 'gnd'));
+                        graph.addConnection(new ConnectionInstance(q2.id, 'E', fuzzPot.id, '1'));
+                        graph.addConnection(new ConnectionInstance(fuzzPot.id, 'wiper', gnd.id, 'gnd'));
+                        graph.addConnection(new ConnectionInstance(q2.id, 'C', volPot.id, '1'));
+                        graph.addConnection(new ConnectionInstance(volPot.id, 'wiper', outPort.id, 'tip'));
+                    }
+                    else if (parentNode && parentNode.type === 'KlonCentaur') {
+                        const inBuffer = new NodeInstance('OpAmp', -200, 0, 'TL072 (Input Buffer)');
+                        const dualPotClean = new NodeInstance('Potentiometer', -50, -100, 'Gain Pot (Clean Blend)');
+                        const dualPotDrive = new NodeInstance('Potentiometer', -50, 100, 'Gain Pot (Drive)');
+                        const clippingAmp = new NodeInstance('OpAmp', 100, 100, 'TL072 (Clipping Stage)');
+                        const diode1 = new NodeInstance('GermaniumDiode', 180, 50, '1N34A (Clip)');
+                        const diode2 = new NodeInstance('GermaniumDiode', 180, 150, '1N34A (Clip)');
+                        diode2.rotation = 180;
+                        const mixer = new NodeInstance('Junction', 280, 0, 'Summing Node');
+                        const treblePot = new NodeInstance('Potentiometer', 350, 0, 'Treble Control');
+                        const outBuffer = new NodeInstance('OpAmp', 480, 0, 'TL072 (Output Buffer)');
+
+                        graph.addNode(inBuffer); graph.addNode(dualPotClean); graph.addNode(dualPotDrive);
+                        graph.addNode(clippingAmp); graph.addNode(diode1); graph.addNode(diode2);
+                        graph.addNode(mixer); graph.addNode(treblePot); graph.addNode(outBuffer);
+
+                        graph.addConnection(new ConnectionInstance(inPort.id, 'tip', inBuffer.id, 'In+'));
+                        graph.addConnection(new ConnectionInstance(inBuffer.id, 'Out', dualPotClean.id, '1'));
+                        graph.addConnection(new ConnectionInstance(dualPotClean.id, 'wiper', mixer.id, 'j'));
+                        graph.addConnection(new ConnectionInstance(inBuffer.id, 'Out', dualPotDrive.id, '1'));
+                        graph.addConnection(new ConnectionInstance(dualPotDrive.id, 'wiper', clippingAmp.id, 'In+'));
+                        graph.addConnection(new ConnectionInstance(clippingAmp.id, 'Out', diode1.id, 'A'));
+                        graph.addConnection(new ConnectionInstance(clippingAmp.id, 'Out', diode2.id, 'K'));
+                        graph.addConnection(new ConnectionInstance(diode1.id, 'K', mixer.id, 'j'));
+                        graph.addConnection(new ConnectionInstance(diode2.id, 'A', mixer.id, 'j'));
+                        graph.addConnection(new ConnectionInstance(mixer.id, 'j', treblePot.id, '1'));
+                        graph.addConnection(new ConnectionInstance(treblePot.id, 'wiper', outBuffer.id, 'In+'));
+                        graph.addConnection(new ConnectionInstance(outBuffer.id, 'Out', outPort.id, 'tip'));
+                    }
+                    else if (parentNode && parentNode.type === 'ReverbPedal') {
+                        const splitAmp = new NodeInstance('OpAmp', -100, -80, 'Driver Amp');
+                        const recoveryAmp = new NodeInstance('OpAmp', 150, -80, 'Recovery Amp');
+                        const tank = new NodeInstance('ReverbTank', 25, -200, 'Spring Tank');
+                        const mixPot = new NodeInstance('Potentiometer', 150, 100, 'Mix Control');
+                        const resistor = new NodeInstance('Resistor', -100, 100, 'Dry Path');
+
+                        graph.addNode(splitAmp); graph.addNode(recoveryAmp); graph.addNode(tank); graph.addNode(mixPot); graph.addNode(resistor);
+
+                        graph.addConnection(new ConnectionInstance(inPort.id, 'tip', splitAmp.id, 'In+'));
+                        graph.addConnection(new ConnectionInstance(inPort.id, 'tip', resistor.id, '1'));
+                        graph.addConnection(new ConnectionInstance(splitAmp.id, 'Out', tank.id, 'In'));
+                        graph.addConnection(new ConnectionInstance(tank.id, 'Out', recoveryAmp.id, 'In+'));
+                        graph.addConnection(new ConnectionInstance(resistor.id, '2', mixPot.id, '1'));
+                        graph.addConnection(new ConnectionInstance(recoveryAmp.id, 'Out', mixPot.id, '2'));
+                        graph.addConnection(new ConnectionInstance(mixPot.id, 'wiper', outPort.id, 'tip'));
+                    }
+                }
+            }
+
+            buildLibrary();
+            render();
+        }
+
+        document.getElementById('nav-workbench').addEventListener('click', () => switchMode(MODE_WORKBENCH));
+
+        function buildLibrary() {
+            const container = document.getElementById('library-content');
+            container.innerHTML = '';
+
+            const categories = {};
+
+            Object.keys(ComponentDef).forEach(type => {
+                const def = ComponentDef[type];
+                if (def.context !== AppState.mode) return;
+
+                if (!categories[def.category]) categories[def.category] = [];
+                categories[def.category].push({ type, ...def });
+            });
+
+            for (const [catName, items] of Object.entries(categories)) {
+                const catEl = document.createElement('div');
+                catEl.className = 'lib-category';
+                catEl.innerHTML = `<div class="lib-category-title">${catName}</div>`;
+
+                items.forEach(item => {
+                    const itemEl = document.createElement('div');
+                    itemEl.className = 'lib-item';
+                    itemEl.draggable = true;
+                    itemEl.dataset.type = item.type;
+
+                    const svgContent = typeof item.svg === 'function' ? item.svg(item.defaultProps) : item.svg;
+
+                    itemEl.innerHTML = `
+                        <svg viewBox="-50 -50 100 100">
+                            ${svgContent.replace(/class="component-text".*?<\/text>/g, '')}
+                        </svg>
+                        <span style="font-size:13px">${item.name}</span>
+                    `;
+
+                    itemEl.addEventListener('dragstart', (e) => {
+                        e.dataTransfer.setData('text/plain', item.type);
+                    });
+
+                    catEl.appendChild(itemEl);
+                });
+                container.appendChild(catEl);
+            }
+        }
+
+        /* ============================
+           Inspector
+        ============================ */
+
+        function updateNodeProperty(prop, value, isLive = false) {
+            if (!AppState.selection) return;
+            const graph = getActiveGraph();
+            const node = graph.nodes[AppState.selection];
+            if (!node) return;
+
+            if (prop === 'name') node.name = value;
+            else if (prop === 'rotation') node.rotation = parseInt(value);
+            else node.properties[prop] = value;
+
+            if (isLive && AppState.mode === MODE_WORKBENCH) {
+                updateLiveAudioParams(node.id, node.properties);
+            }
+
+            render();
+        }
+
+        function deleteSelection() {
+            if (!AppState.selection) return;
+            const graph = getActiveGraph();
+
+            if (graph.nodes[AppState.selection]) {
+                const node = graph.nodes[AppState.selection];
+                if (ComponentDef[node.type].undeletable) {
+                    alert("Cannot delete system I/O nodes.");
+                    return;
+                }
+                graph.removeNode(AppState.selection);
+            } else if (graph.connections[AppState.selection]) {
+                graph.removeConnection(AppState.selection);
+            }
+
+            AppState.selection = null;
+            updateAudioRouting();
+            render();
+        }
+
+        function renderInspector() {
+            const container = document.getElementById('inspector-content');
+            if (!AppState.selection) {
+                container.innerHTML = `<div id="empty-inspector">Select a component to edit properties.</div>`;
+                return;
+            }
+
+            const graph = getActiveGraph();
+            const selectedItem = graph.nodes[AppState.selection] || graph.connections[AppState.selection];
+
+            if (!selectedItem) {
+                container.innerHTML = `<div id="empty-inspector">Item not found.</div>`;
+                return;
+            }
+
+            let html = '';
+
+            if (selectedItem instanceof NodeInstance) {
+                const node = selectedItem;
+                const def = ComponentDef[node.type];
+
+                html += `
+                    <div class="prop-group">
+                        <div style="font-weight:600; margin-bottom:12px; color:var(--accent)">${def.name} Properties</div>
+                        <div class="prop-row">
+                            <label class="prop-label">Identifier / Name</label>
+                            <input type="text" class="prop-input" value="${node.name}" onchange="updateNodeProperty('name', this.value)">
+                        </div>
+                        <div class="prop-row">
+                            <label class="prop-label">Rotation (Degrees)</label>
+                            <select class="prop-input" onchange="updateNodeProperty('rotation', this.value)">
+                                <option value="0" ${node.rotation === 0 ? 'selected' : ''}>0°</option>
+                                <option value="90" ${node.rotation === 90 ? 'selected' : ''}>90°</option>
+                                <option value="180" ${node.rotation === 180 ? 'selected' : ''}>180°</option>
+                                <option value="-90" ${node.rotation === -90 ? 'selected' : ''}>270°</option>
+                            </select>
+                        </div>
+                    </div>
+                `;
+
+                if (Object.keys(node.properties).length > 0) {
+                    html += `<div class="prop-group">`;
+
+                    // On/Off Bypass Toggle Switch in Inspector if supported
+                    if (node.properties.hasOwnProperty('enabled')) {
+                        const isChecked = node.properties.enabled !== false;
+                        html += `
+                        <div class="prop-row toggle-switch-container" style="margin-bottom:16px;">
+                            <label class="prop-label" style="font-weight:bold; color:var(--accent); margin-bottom:0;">POWER SWITCH</label>
+                            <label class="switch">
+                                <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="updateNodeProperty('enabled', this.checked, true)">
+                                <span class="slider-round"></span>
+                            </label>
+                        </div>`;
+                    }
+
+                    for (const [key, val] of Object.entries(node.properties)) {
+                        if (key === 'enabled') continue; // Handled above
+
+                        if (key === 'model' && node.type === 'OpAmp') {
+                            html += `
+                             <div class="prop-row">
+                                <label class="prop-label">Model</label>
+                                <select class="prop-input" onchange="updateNodeProperty('${key}', this.value)">
+                                    ${['TL072', 'JRC4558', 'NE5532', 'LM358', 'OPA2134'].map(m => `<option value="${m}" ${val === m ? 'selected' : ''}>${m}</option>`).join('')}
+                                </select>
+                            </div>`;
+                        }
+                        else if (key === 'type' && node.type === 'BJT') {
+                            html += `
+                             <div class="prop-row">
+                                <label class="prop-label">Type</label>
+                                <select class="prop-input" onchange="updateNodeProperty('${key}', this.value)">
+                                    ${['NPN', 'PNP'].map(m => `<option value="${m}" ${val === m ? 'selected' : ''}>${m}</option>`).join('')}
+                                </select>
+                            </div>`;
+                        }
+                        else if (['drive', 'tone', 'level', 'fuzz', 'volume', 'mix', 'decay', 'gain', 'treble', 'output'].includes(key)) {
+                            html += `
+                             <div class="prop-row">
+                                <label class="prop-label" style="text-transform: uppercase; font-weight:bold; color:var(--accent);">${key} <span style="float:right">${val}%</span></label>
+                                <input type="range" min="0" max="100" class="prop-slider" value="${val}" 
+                                    oninput="updateNodeProperty('${key}', parseInt(this.value), true)" 
+                                    onchange="updateNodeProperty('${key}', parseInt(this.value), true)">
+                            </div>`;
+                        }
+                        else {
+                            html += `
+                            <div class="prop-row">
+                                <label class="prop-label" style="text-transform: capitalize">${key}</label>
+                                <input type="text" class="prop-input" value="${val}" onchange="updateNodeProperty('${key}', this.value)">
+                            </div>`;
+                        }
+                    }
+                    html += `</div>`;
+                }
+
+                if (node.type === 'AudioSource') {
+                    html += `
+                    <div class="prop-group">
+                        <div style="font-weight:600; margin-bottom:12px; color:var(--accent)">Playback Controls</div>
+                        <div class="prop-row">
+                            <label class="prop-label">Upload Sample</label>
+                            <input type="file" accept="audio/*" class="prop-input" onchange="handleAudioUpload(event)" style="padding: 4px;">
+                        </div>
+                        <div id="audio-status" style="margin-bottom: 12px; font-size: 11px; color: var(--text-muted);">${AudioSys.fileName}</div>
+                        <div style="display: flex; gap: 8px;">
+                            <button class="btn primary" onclick="playAudio()">Play</button>
+                            <button class="btn" onclick="stopAudio()">Stop</button>
+                        </div>
+                    </div>`;
+                }
+
+                if (def.hasSchematic) {
+                    html += `
+                    <div class="prop-group">
+                         <button class="btn primary" onclick="switchMode('${MODE_SCHEMATIC}', '${node.id}')">Open Schematic Editor</button>
+                    </div>`;
+                }
+
+            } else {
+                html += `
+                <div class="prop-group">
+                    <div style="font-weight:600; margin-bottom:12px;">Connection</div>
+                    <div style="font-size:12px; color:var(--text-muted)">Wire between components.</div>
+                </div>`;
+            }
+
+            html += `
+                <div class="prop-group" style="border-bottom:none; margin-top: auto;">
+                    <button class="btn" style="color:#ff6b6b; border-color:#552222; background:#331111" onclick="deleteSelection()">Delete Selected</button>
+                </div>
+            `;
+
+            container.innerHTML = html;
+        }
+
+        /* ============================
+           Interaction & Event Listeners
+        ============================ */
+
+        let dragInfo = null; // Used for moving components
+
+        // Handle Drag & Drop from Library
+        canvas.addEventListener('dragover', e => e.preventDefault());
+        canvas.addEventListener('drop', e => {
+            e.preventDefault();
+            const type = e.dataTransfer.getData('text/plain');
+            if (!type || !ComponentDef[type]) return;
+
+            const coords = getWorkspaceCoords(e);
+            const snapX = snapToGrid(coords.x);
+            const snapY = snapToGrid(coords.y);
+
+            const newNode = new NodeInstance(type, snapX, snapY);
+            getActiveGraph().addNode(newNode);
+            AppState.selection = newNode.id;
+            render();
+        });
+
+        // Main Canvas Mouse Down
+        canvas.addEventListener('mousedown', (e) => {
+            if (e.button === 1 || (e.button === 0 && e.altKey)) {
+                AppState.isPanning = true;
+                AppState.panStartX = e.clientX - AppState.panX;
+                AppState.panStartY = e.clientY - AppState.panY;
+                canvas.style.cursor = 'grabbing';
+                return;
+            }
+
+            if (e.button !== 0) return;
+
+            const target = e.target;
+            const graph = getActiveGraph();
+
+            // Clicked 3D Footswitch directly on pedal canvas
+            const switchBtn = target.closest('.footswitch-button');
+            if (switchBtn) {
+                const group = switchBtn.closest('.component-group');
+                if (group) {
+                    const nodeId = group.dataset.nodeId;
+                    const node = graph.nodes[nodeId];
+                    if (node && node.properties.hasOwnProperty('enabled')) {
+                        node.properties.enabled = !node.properties.enabled;
+                        updateLiveAudioParams(node.id, node.properties);
+                        AppState.selection = nodeId;
+                        render();
+                        return;
+                    }
+                }
+            }
+
+            // 1. Clicked a Pin -> Start Wiring
+            if (target.classList.contains('pin')) {
+                const nodeId = target.dataset.nodeId;
+                const pinId = target.dataset.pinId;
+
+                AppState.wiring.active = true;
+                AppState.wiring.sourceNodeId = nodeId;
+                AppState.wiring.sourcePinId = pinId;
+
+                const coords = getWorkspaceCoords(e);
+                AppState.wiring.currentX = coords.x;
+                AppState.wiring.currentY = coords.y;
+                return;
+            }
+
+            // 2. Clicked a Component Node
+            const group = target.closest('.component-group');
+            if (group) {
+                const nodeId = group.dataset.nodeId;
+                AppState.selection = nodeId;
+
+                const coords = getWorkspaceCoords(e);
+                const node = graph.nodes[nodeId];
+                dragInfo = {
+                    nodeId: nodeId,
+                    offsetX: coords.x - node.x,
+                    offsetY: coords.y - node.y
+                };
+                render();
+                return;
+            }
+
+            // 3. Clicked a Wire
+            if (target.classList.contains('wire')) {
+                AppState.selection = target.dataset.connId;
+                render();
+                return;
+            }
+
+            // 4. Clicked Empty Canvas -> Pan Canvas
+            AppState.selection = null;
+
+            AppState.isPanning = true;
+            AppState.panStartX = e.clientX - AppState.panX;
+            AppState.panStartY = e.clientY - AppState.panY;
+            canvas.style.cursor = 'grabbing';
+
+            render();
+        });
+
+        // Main Canvas Mouse Move
+        canvas.addEventListener('mousemove', (e) => {
+            // Panning
+            if (AppState.isPanning) {
+                AppState.panX = e.clientX - AppState.panStartX;
+                AppState.panY = e.clientY - AppState.panStartY;
+                render();
+                return;
+            }
+
+            const coords = getWorkspaceCoords(e);
+
+            // Wiring with Proximity Snapping
+            if (AppState.wiring.active) {
+                AppState.wiring.currentX = coords.x;
+                AppState.wiring.currentY = coords.y;
+                AppState.wiring.targetNodeId = null;
+                AppState.wiring.targetPinId = null;
+
+                document.querySelectorAll('.pin.hovered').forEach(el => el.classList.remove('hovered'));
+
+                let closestPin = null;
+                let minDist = 30; // 30px snap radius
+
+                const graph = getActiveGraph();
+                Object.values(graph.nodes).forEach(node => {
+                    const def = ComponentDef[node.type];
+                    if (!def) return;
+                    def.pins.forEach(pinDef => {
+                        if (node.id === AppState.wiring.sourceNodeId && pinDef.id === AppState.wiring.sourcePinId) return;
+
+                        const absPos = getAbsolutePinPos(node, pinDef);
+                        const dist = Math.hypot(absPos.x - coords.x, absPos.y - coords.y);
+
+                        if (dist < minDist) {
+                            minDist = dist;
+                            closestPin = { node, pinDef, absPos };
+                        }
+                    });
+                });
+
+                if (closestPin) {
+                    AppState.wiring.currentX = closestPin.absPos.x;
+                    AppState.wiring.currentY = closestPin.absPos.y;
+                    AppState.wiring.targetNodeId = closestPin.node.id;
+                    AppState.wiring.targetPinId = closestPin.pinDef.id;
+
+                    const pinEl = document.querySelector(`.pin[data-node-id="${closestPin.node.id}"][data-pin-id="${closestPin.pinDef.id}"]`);
+                    if (pinEl) pinEl.classList.add('hovered');
+                }
+
+                render();
+                return;
+            }
+
+            // Dragging component
+            if (dragInfo) {
+                const node = getActiveGraph().nodes[dragInfo.nodeId];
+                let newX = coords.x - dragInfo.offsetX;
+                let newY = coords.y - dragInfo.offsetY;
+
+                if (!e.shiftKey) {
+                    newX = snapToGrid(newX);
+                    newY = snapToGrid(newY);
+                }
+
+                node.x = newX;
+                node.y = newY;
+                render();
+            }
+        });
+
+        // Main Canvas Mouse Up
+        window.addEventListener('mouseup', (e) => {
+            if (AppState.isPanning) {
+                AppState.isPanning = false;
+                canvas.style.cursor = 'default';
+            }
+
+            // Finish Wiring
+            if (AppState.wiring.active) {
+                if (AppState.wiring.targetNodeId && AppState.wiring.targetPinId) {
+                    const targetNodeId = AppState.wiring.targetNodeId;
+                    const targetPinId = AppState.wiring.targetPinId;
+
+                    const srcNodeId = AppState.wiring.sourceNodeId;
+                    const srcPinId = AppState.wiring.sourcePinId;
+
+                    if (srcNodeId !== targetNodeId) {
+                        const graph = getActiveGraph();
+                        const exists = Object.values(graph.connections).some(c =>
+                            (c.fromNodeId === srcNodeId && c.fromPinId === srcPinId && c.toNodeId === targetNodeId && c.toPinId === targetPinId) ||
+                            (c.fromNodeId === targetNodeId && c.fromPinId === targetPinId && c.toNodeId === srcNodeId && c.toPinId === srcPinId)
+                        );
+
+                        if (!exists) {
+                            const newConn = new ConnectionInstance(srcNodeId, srcPinId, targetNodeId, targetPinId);
+                            graph.addConnection(newConn);
+                            updateAudioRouting();
+                        }
+                    }
+                }
+
+                AppState.wiring.active = false;
+                AppState.wiring.targetNodeId = null;
+                AppState.wiring.targetPinId = null;
+                document.querySelectorAll('.pin.hovered').forEach(el => el.classList.remove('hovered'));
+
+                render();
+            }
+
+            // Finish Dragging
+            if (dragInfo) {
+                const node = getActiveGraph().nodes[dragInfo.nodeId];
+                node.x = snapToGrid(node.x);
+                node.y = snapToGrid(node.y);
+                dragInfo = null;
+                render();
+            }
+        });
+
+        // Double Click to open schematic
+        canvas.addEventListener('dblclick', (e) => {
+            const group = e.target.closest('.component-group');
+            if (group && AppState.mode === MODE_WORKBENCH) {
+                const nodeId = group.dataset.nodeId;
+                const node = getActiveGraph().nodes[nodeId];
+                if (ComponentDef[node.type].hasSchematic) {
+                    switchMode(MODE_SCHEMATIC, nodeId);
+                }
+            }
+        });
+
+        // Zooming via Scroll
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const zoomAmount = 0.1;
+            const dir = Math.sign(e.deltaY);
+            let newZoom = AppState.zoom - (dir * zoomAmount);
+            newZoom = Math.max(0.2, Math.min(newZoom, 3));
+
+            if (newZoom !== AppState.zoom) {
+                const coords = getMouseCoords(e);
+                const scaleChange = newZoom - AppState.zoom;
+
+                AppState.panX -= (coords.x - AppState.panX) * (scaleChange / AppState.zoom);
+                AppState.panY -= (coords.y - AppState.panY) * (scaleChange / AppState.zoom);
+
+                AppState.zoom = newZoom;
+                render();
+            }
+        });
+
+        // Keyboard Shortcuts
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Delete' || e.key === 'Backspace') {
+                if (document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
+                    deleteSelection();
+                }
+            }
+            if (e.key === 'r' && AppState.selection) {
+                if (document.activeElement.tagName !== 'INPUT') {
+                    const node = getActiveGraph().nodes[AppState.selection];
+                    if (node) {
+                        node.rotation = (node.rotation + 90) % 360;
+                        if (node.rotation === 270) node.rotation = -90;
+                        render();
+                    }
+                }
+            }
+        });
+
+        /* ============================
+           Initialization
+        ============================ */
+
+        buildLibrary();
+
+        setTimeout(() => {
+            AppState.panX = canvas.clientWidth / 2;
+            AppState.panY = canvas.clientHeight / 2;
+            render();
+        }, 10);
+
+        window.addEventListener('resize', () => {
+            render();
+        });
+
+    </script>
+</body>
+
+</html>
